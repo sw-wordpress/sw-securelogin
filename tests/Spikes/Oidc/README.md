@@ -4,6 +4,10 @@ Run `composer test:oidc-spike` from the plugin root. Requires Linux, PHP 8.2+ wi
 cURL/OpenSSL, Composer 2, Docker, OpenSSL CLI, Python 3 and network access for Composer.
 Install the root development dependencies first (`composer install`) for PHPStan/WPCS.
 Dependencies are locked separately; scripts/plugins are disabled during installation.
+The isolated lock uses patched `symfony/http-client` 7.4.25,
+`spomky-labs/pki-framework` 1.6.4 and `web-token/jwt-library` 4.2.10.
+After dependency maintenance, run the locked audit and the complete probe; keep
+its security audit enabled and review any changed characterization result.
 The runner installs into a fresh temporary directory, uses synthetic credentials and
 ephemeral keys, binds its HTTPS fixture only to loopback and removes its temporary tree.
 It does not load WordPress, read wp-config or change the plugin's runtime dependencies.
