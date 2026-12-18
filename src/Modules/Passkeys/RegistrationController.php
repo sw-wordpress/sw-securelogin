@@ -206,7 +206,7 @@ final class RegistrationController {
 	 */
 	private function mutate( string $operation, WP_REST_Request $request, array $body ): array {
 		$this->reauthentication->consume( $this->text( $body, 'grant', 64 ) );
-		$id = filter_var( $request->get_param( 'id' ), FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+		$id = filter_var( $request->get_url_params()['id'] ?? null, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
 		if ( false === $id || ( 'rename' === $operation
 			? ! $this->credentials->rename( get_current_user_id(), $id, $this->text( $body, 'name', 160 ) )
 			: ! $this->credentials->revoke( get_current_user_id(), $id ) ) ) {

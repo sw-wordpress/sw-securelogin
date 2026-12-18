@@ -152,6 +152,11 @@ M2 policy, privacy and compatibility decisions: [ADR 005](ADR-005-passkey-login.
 4. In the profile choose Existing passkey for confirmation, then rename or add a key. Biometric/PIN confirmation should complete the change without a new login.
 5. Revoke one key, log out and try it: generic failure; the other key and password should still work. Disable the module: its login button disappears and an existing session remains valid.
 
+With passkeys enabled and a key already registered, open the profile in a browser
+without WebAuthn. The list still loads. Confirm a rename and a revocation with the
+password, then reload to verify the changes. Registration and confirmation using
+an existing passkey stay unavailable.
+
 Repeat with real devices and target browsers; virtual Chromium tests do not establish physical-device or MFA-plugin interoperability.
 
 Coverage gates: `composer coverage:merge && composer coverage:check` after PHP coverage;

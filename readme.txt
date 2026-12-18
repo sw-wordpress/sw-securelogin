@@ -2,7 +2,7 @@
 Contributors: swarnat
 Tags: passkeys, webauthn, login, security
 Requires at least: 6.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
 Stable tag: 0.3.0
 License: GPLv2 or later

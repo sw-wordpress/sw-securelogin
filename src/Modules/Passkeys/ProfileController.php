@@ -43,7 +43,7 @@ final class ProfileController {
 				'lastUsed'    => __( 'Last used (UTC)', 'sw-securelogin' ),
 				'never'       => __( 'Never', 'sw-securelogin' ),
 				'error'       => __( 'The passkey operation could not be completed. Confirm again with your password or a passkey and retry.', 'sw-securelogin' ),
-				'unsupported' => __( 'Passkeys require a supported browser and a secure connection.', 'sw-securelogin' ),
+				'unsupported' => __( 'Passkey registration or confirmation is unavailable in this browser context.', 'sw-securelogin' ),
 				'empty'       => __( 'No passkeys registered.', 'sw-securelogin' ),
 				'rename'      => __( 'Rename', 'sw-securelogin' ),
 				'revoke'      => __( 'Revoke', 'sw-securelogin' ),

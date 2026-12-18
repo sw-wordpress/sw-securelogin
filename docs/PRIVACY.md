@@ -18,10 +18,16 @@ longer but are unusable for authentication after expiry. Inactive plugins cannot
 maintenance job; activation restores it when the versioned schema is ready.
 
 WordPress's verified personal-data export includes credential management metadata, without
-keys, raw session tokens or pending proof data. Its eraser removes credentials, handles
-and account-bound pending transactions. Anonymous login transactions expire within two
-minutes and cannot authenticate a deleted or changed account. Deleting a WordPress user performs the same
-cleanup. These hooks stay active when enrollment is disabled in plugin settings.
+keys, raw session tokens or pending proof data. If credential metadata cannot be read,
+the exporter returns a `WP_Error`. WordPress stops the AJAX export so the administrator
+can retry after restoring database access.
+
+The eraser removes credentials, handles and account-bound pending transactions. A failed
+deletion returns a `WP_Error` and leaves the privacy request open. Retrying from the WordPress
+privacy screen runs the eraser from page one and removes any account data left by a partial
+deletion. Anonymous login transactions expire within two minutes and cannot authenticate a
+deleted or changed account. Deleting a WordPress user performs the same cleanup. These hooks
+stay active when enrollment is disabled in plugin settings.
 
 Passwords are checked through WordPress and are never persisted by this plugin. Existing
 WordPress password recovery remains available. Passkey login creates ordinary WordPress sessions after successful verification.

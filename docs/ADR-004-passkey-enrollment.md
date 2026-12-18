@@ -62,6 +62,9 @@ when M2 introduces assertion handling. Roles cannot disable password fallback in
 Five password attempts and sixty management requests per five-minute user window are
 the initial fixed limits. Anonymous users cannot access these routes. Body and binary
 field sizes are bounded, base64url is canonical, and errors contain no library/SQL details.
+Rename and revoke take the credential ID from the matched URL path. Query parameters
+have no effect on the target, and the JSON field allowlist rejects an additional ID.
+If stored credential IDs cannot be read, enrollment stops before issuing a challenge.
 Responses, including errors, receive Cache-Control: no-store. Passwords stay in request
 memory only and are cleared from the UI immediately after proof submission.
 
