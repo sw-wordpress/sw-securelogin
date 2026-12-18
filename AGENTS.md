@@ -36,6 +36,7 @@
 - Änderungen zunächst im Kontext bestehender Implementierungen analysieren, anschließend implementieren, testen und prüfen.
 - Dokumentation knapp und ohne Wiederholungen halten. Bestehende Dokumentation verlinken statt duplizieren.
 - Öffentliche Schnittstellen und betroffene Dokumentation im selben Arbeitsschritt aktualisieren.
+- Bei jeder Implementierung `pages/Changelog.md` unter `Unreleased` aktualisieren. Einträge knapp und thematisch bündeln.
 - Vorhandene `TODO.md` und vergleichbare Fortschrittsdateien bei Bedarf aktualisieren.
 - Nach jeder Implementierung kurz zusammenfassen: Änderungen, automatisierte Prüfergebnisse und konkrete manuelle Testschritte mit erwartetem Ergebnis.
 - Keine erfolgreichen Prüfungen, vollständige Implementierungen oder Commits behaupten, die nicht tatsächlich erfolgt sind.

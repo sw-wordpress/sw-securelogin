@@ -131,7 +131,7 @@ final class LoginController {
 			return false;
 		}
 		$key = hash_hmac( 'sha256', (string) inet_pton( $peer ), wp_salt( 'auth' ) );
-		return $this->limiter->allow( 'login_site', 0, 1000, 300 ) && $this->limiter->allow( 'login_peer_' . $key, 0, 40, 300 );
+		return $this->limiter->allow( 'login_peer_' . $key, 0, 40, 300 ) && $this->limiter->allow( 'login_site', 0, 1000, 300 );
 	}
 
 	/** Issue identically shaped options for real, empty and nonexistent accounts.

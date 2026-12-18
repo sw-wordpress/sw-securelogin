@@ -13,6 +13,7 @@ defined( 'ABSPATH' ) || exit;
 
 
 use RuntimeException;
+use WP_Error;
 use wpdb;
 
 /** Privacy and account deletion remain active when the login module is disabled. */
@@ -93,13 +94,18 @@ final class PrivacyController {
 	 *
 	 * @param string $email Verified WordPress privacy request email.
 	 * @param int    $page Export page.
-	 * @return array<string, mixed> WordPress export result.
+	 * @return array<string, mixed>|WP_Error WordPress export result or an error that aborts the export.
 	 */
-	public function export( string $email, int $page = 1 ): array {
+	public function export( string $email, int $page = 1 ): array|WP_Error {
 		$user = get_user_by( 'email', $email );
 		$data = array();
 		if ( $user && 1 === $page ) {
-			foreach ( $this->credentials->listForUser( $user->ID ) as $row ) {
+			try {
+				$rows = $this->credentials->listForUser( $user->ID );
+			} catch ( RuntimeException $exception ) {
+				return new WP_Error( 'swsl_passkey_export_failed', __( 'Passkey data could not be exported. Please retry.', 'sw-securelogin' ) );
+			}
+			foreach ( $rows as $row ) {
 				$fields = array();
 				foreach ( $row as $name => $value ) {
 					$fields[] = array(
@@ -125,20 +131,15 @@ final class PrivacyController {
 	 *
 	 * @param string $email Privacy request email.
 	 * @param int    $page Erasure page.
-	 * @return array<string, mixed> WordPress erasure result.
+	 * @return array<string, mixed>|WP_Error WordPress erasure result or an error that leaves the request open.
 	 */
-	public function erase( string $email, int $page = 1 ): array {
+	public function erase( string $email, int $page = 1 ): array|WP_Error {
 		$user = get_user_by( 'email', $email );
 		if ( $user && 1 === $page ) {
 			try {
 				$this->deleteUser( $user->ID );
 			} catch ( RuntimeException $exception ) {
-				return array(
-					'items_removed'  => false,
-					'items_retained' => true,
-					'messages'       => array( __( 'Passkey data could not be erased. Please retry.', 'sw-securelogin' ) ),
-					'done'           => false,
-				);
+				return new WP_Error( 'swsl_passkey_erasure_failed', __( 'Passkey data could not be erased. Please retry.', 'sw-securelogin' ) );
 			}
 		}
 		return array(

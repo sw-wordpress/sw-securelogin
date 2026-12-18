@@ -49,19 +49,36 @@ final class CredentialRepository {
 	 *
 	 * @param int $user_id Owner ID.
 	 * @return array<int, array<string, mixed>> Credential rows.
+	 * @throws RuntimeException If credential metadata cannot be read.
 	 */
 	public function listForUser( int $user_id ): array {
-		$rows = $this->database->get_results( $this->database->prepare( 'SELECT id, name, created_at, last_used_at, aaguid, backup_eligible, backup_state FROM %i WHERE user_id = %d ORDER BY id ASC', $this->database->prefix . 'swsl_passkeys', $user_id ), ARRAY_A );
-		return is_array( $rows ) ? $rows : array();
+		$query = $this->database->prepare( 'SELECT id, name, created_at, last_used_at, aaguid, backup_eligible, backup_state FROM %i WHERE user_id = %d ORDER BY id ASC', $this->database->prefix . 'swsl_passkeys', $user_id );
+		if ( null === $query || '' === $query ) {
+			throw new RuntimeException( 'Unable to prepare credential metadata query.' );
+		}
+		$rows = $this->database->get_results( $query, ARRAY_A );
+		if ( '' !== $this->database->last_error || ! is_array( $rows ) ) {
+			throw new RuntimeException( 'Unable to read credential metadata.' );
+		}
+		return $rows;
 	}
 
 	/** Return binary credential IDs for exclusion.
 	 *
 	 * @param int $user_id Owner ID.
 	 * @return string[] Credential IDs.
+	 * @throws RuntimeException If the exclusion list cannot be read.
 	 */
 	public function ids( int $user_id ): array {
-		return array_values( array_filter( $this->database->get_col( $this->database->prepare( 'SELECT credential_id FROM %i WHERE user_id = %d ORDER BY id ASC', $this->database->prefix . 'swsl_passkeys', $user_id ) ), 'is_string' ) );
+		$query = $this->database->prepare( 'SELECT credential_id FROM %i WHERE user_id = %d ORDER BY id ASC', $this->database->prefix . 'swsl_passkeys', $user_id );
+		if ( null === $query || '' === $query ) {
+			throw new RuntimeException( 'Unable to prepare credential exclusion query.' );
+		}
+		$ids = $this->database->get_col( $query );
+		if ( '' !== $this->database->last_error ) {
+			throw new RuntimeException( 'Unable to read credential exclusions.' );
+		}
+		return array_values( array_filter( $ids, 'is_string' ) );
 	}
 
 	/** Persist a verified credential with uniqueness and a serialized per-user limit.

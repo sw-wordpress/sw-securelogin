@@ -142,7 +142,6 @@ msgid "Enter your username or email address to sign in with a passkey."
 msgstr "Enter your username or email address to sign in with a passkey."
 
 #: src/Modules/Passkeys/LoginPage.php:35
-#: src/Modules/Passkeys/ProfileController.php:46
 msgid "Passkeys require a supported browser and a secure connection."
 msgstr "Passkeys require a supported browser and a secure connection."
 
@@ -159,9 +158,9 @@ msgid "Log in with password"
 msgstr "Log in with password"
 
 #: src/Modules/Passkeys/PasskeysModule.php:131
-#: src/Modules/Passkeys/PrivacyController.php:73
-#: src/Modules/Passkeys/PrivacyController.php:86
-#: src/Modules/Passkeys/PrivacyController.php:112
+#: src/Modules/Passkeys/PrivacyController.php:74
+#: src/Modules/Passkeys/PrivacyController.php:87
+#: src/Modules/Passkeys/PrivacyController.php:118
 msgid "Passkeys"
 msgstr "Passkeys"
 
@@ -197,9 +196,17 @@ msgstr ""
 "Passkey configuration could not be saved. Check HTTPS and the pinned site "
 "origin."
 
-#: src/Modules/Passkeys/PrivacyController.php:139
+#: src/Modules/Passkeys/PrivacyController.php:106
+msgid "Passkey data could not be exported. Please retry."
+msgstr "Passkey data could not be exported. Please retry."
+
+#: src/Modules/Passkeys/PrivacyController.php:142
 msgid "Passkey data could not be erased. Please retry."
 msgstr "Passkey data could not be erased. Please retry."
+
+#: src/Modules/Passkeys/ProfileController.php:46
+msgid "Passkey registration or confirmation is unavailable in this browser context."
+msgstr "Passkey registration or confirmation is unavailable in this browser context."
 
 #: src/Modules/Passkeys/ProfileController.php:42
 msgid "Registered (UTC)"
