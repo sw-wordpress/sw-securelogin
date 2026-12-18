@@ -150,7 +150,6 @@ msgstr ""
 "Passkey anzumelden."
 
 #: src/Modules/Passkeys/LoginPage.php:35
-#: src/Modules/Passkeys/ProfileController.php:46
 msgid "Passkeys require a supported browser and a secure connection."
 msgstr ""
 "Passkeys erfordern einen unterstützten Browser und eine sichere Verbindung."
@@ -170,9 +169,9 @@ msgid "Log in with password"
 msgstr "Mit Passwort anmelden"
 
 #: src/Modules/Passkeys/PasskeysModule.php:131
-#: src/Modules/Passkeys/PrivacyController.php:73
-#: src/Modules/Passkeys/PrivacyController.php:86
-#: src/Modules/Passkeys/PrivacyController.php:112
+#: src/Modules/Passkeys/PrivacyController.php:74
+#: src/Modules/Passkeys/PrivacyController.php:87
+#: src/Modules/Passkeys/PrivacyController.php:118
 msgid "Passkeys"
 msgstr "Passkeys"
 
@@ -208,9 +207,17 @@ msgstr ""
 "Die Passkey-Konfiguration konnte nicht gespeichert werden. Prüfen Sie HTTPS "
 "und die festgelegte Website-Origin."
 
-#: src/Modules/Passkeys/PrivacyController.php:139
+#: src/Modules/Passkeys/PrivacyController.php:106
+msgid "Passkey data could not be exported. Please retry."
+msgstr "Passkey-Daten konnten nicht exportiert werden. Bitte erneut versuchen."
+
+#: src/Modules/Passkeys/PrivacyController.php:142
 msgid "Passkey data could not be erased. Please retry."
 msgstr "Passkey-Daten konnten nicht gelöscht werden. Bitte erneut versuchen."
+
+#: src/Modules/Passkeys/ProfileController.php:46
+msgid "Passkey registration or confirmation is unavailable in this browser context."
+msgstr "Passkeys können in diesem Browserkontext nicht registriert oder zur Bestätigung verwendet werden."
 
 #: src/Modules/Passkeys/ProfileController.php:42
 msgid "Registered (UTC)"

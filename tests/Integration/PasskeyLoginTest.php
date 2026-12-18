@@ -317,6 +317,83 @@ final class PasskeyLoginTest extends TestCase {
 		$this->assertNoSession();
 	}
 
+	public static function loginBudgetPaths(): array {
+		return array(
+			'options' => array( 'login/options', array( 'username' => 'swsl-test-admin', 'remember' => false, 'redirect' => '' ) ),
+			'verify'  => array( 'login/verify', array() ),
+		);
+	}
+
+	#[DataProvider('loginBudgetPaths')]
+	public function testPeerRejectionLeavesSiteCapacityForAnotherPeer( string $path, array $body ): void {
+		$window = intdiv( time(), 300 );
+		$site = $this->seedLoginBudget( 'login_site', $window, 999 );
+		$peer = hash_hmac( 'sha256', inet_pton( '192.0.2.1' ), wp_salt( 'auth' ) );
+		$this->seedLoginBudget( 'login_peer_' . $peer, $window, 40 );
+
+		$_SERVER['REMOTE_ADDR'] = '192.0.2.1';
+		$this->assertSame( 429, $this->request( $path, $body )->get_status() );
+		$this->assertSame( 999, $this->loginAttempts( $site ), 'A peer denial must leave site capacity available.' );
+
+		$_SERVER['REMOTE_ADDR'] = '192.0.2.2';
+		$this->start();
+		$this->assertSame( 1000, $this->loginAttempts( $site ) );
+		$this->assertSame( 429, $this->request( $path, $body )->get_status() );
+		$this->assertSame( 1001, $this->loginAttempts( $site ) );
+		$this->assertNoSession();
+	}
+
+	public function testExpiredLoginBudgetsDoNotCountInCurrentWindow(): void {
+		$window = intdiv( time(), 300 );
+		$peer = hash_hmac( 'sha256', inet_pton( $_SERVER['REMOTE_ADDR'] ), wp_salt( 'auth' ) );
+		$expired_site = $this->seedLoginBudget( 'login_site', $window - 1, 1000 );
+		$expired_peer = $this->seedLoginBudget( 'login_peer_' . $peer, $window - 1, 40 );
+
+		$this->start();
+		$this->assertSame( 1, $this->loginAttempts( hash( 'sha256', 'login_site:0:' . $window ) ) );
+		$this->assertSame( 1000, $this->loginAttempts( $expired_site ) );
+		$this->assertSame( 40, $this->loginAttempts( $expired_peer ) );
+	}
+
+	public function testLoginBudgetsFailClosedWhenPeerOrSiteStorageFails(): void {
+		global $wpdb;
+		$window = intdiv( time(), 300 );
+		$site = $this->seedLoginBudget( 'login_site', $window, 1 );
+		$peer = hash_hmac( 'sha256', inet_pton( $_SERVER['REMOTE_ADDR'] ), wp_salt( 'auth' ) );
+		$peer_bucket = $this->seedLoginBudget( 'login_peer_' . $peer, $window, 1 );
+		$body = array( 'username' => 'swsl-test-admin', 'remember' => false, 'redirect' => '' );
+
+		foreach ( array( $peer_bucket, $site ) as $bucket ) {
+			$reject = static fn( string $sql ): string => str_starts_with( $sql, 'INSERT INTO' ) && str_contains( $sql, $bucket ) ? 'SELECT * FROM swsl_test_missing_limit_table' : $sql;
+			$previous = $wpdb->suppress_errors();
+			add_filter( 'query', $reject );
+			try {
+				$this->assertSame( 429, $this->request( 'login/options', $body )->get_status() );
+			} finally {
+				remove_filter( 'query', $reject );
+				$wpdb->suppress_errors( $previous );
+			}
+			$this->assertSame( 1, $this->loginAttempts( $site ) );
+			$this->assertNoSession();
+		}
+	}
+
+	private function seedLoginBudget( string $purpose, int $window, int $attempts ): string {
+		global $wpdb;
+		$bucket = hash( 'sha256', $purpose . ':0:' . $window );
+		$this->assertSame( 1, $wpdb->insert( $wpdb->prefix . 'swsl_limits', array(
+			'bucket'     => $bucket,
+			'attempts'   => $attempts,
+			'expires_at' => ( $window + 1 ) * 300,
+		) ) );
+		return $bucket;
+	}
+
+	private function loginAttempts( string $bucket ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT attempts FROM %i WHERE bucket = %s', $wpdb->prefix . 'swsl_limits', $bucket ) );
+	}
+
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState(false)]
 	public function testProofExpiryAtCookieIssuanceRollsBackSessionAndTemporaryHooks(): void {

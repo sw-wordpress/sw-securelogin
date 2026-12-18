@@ -5,7 +5,15 @@
 	if (!panel) return;
 	const status = document.getElementById('swsl-passkey-status');
 	const password = document.getElementById('swsl-passkey-password');
+	const passwordFields = document.getElementById('swsl-passkey-password-fields');
+	const proofMethod = document.getElementById('swsl-passkey-proof');
+	const add = document.getElementById('swsl-passkey-add');
+	const nameField = document.getElementById('swsl-passkey-name');
 	const list = document.getElementById('swsl-passkey-list');
+	const webAuthn = Boolean(window.isSecureContext && window.PublicKeyCredential);
+	const canRegister = webAuthn && typeof navigator.credentials?.create === 'function';
+	const canUsePasskeyProof = webAuthn && typeof navigator.credentials?.get === 'function' && typeof swslAssertion === 'function';
+	const usePasskeyProof = () => canUsePasskeyProof && proofMethod.value === 'passkey';
 	let busy = false;
 
 	const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
@@ -28,7 +36,7 @@
 		} finally { clearTimeout(timeout); }
 	}
 	async function proof() {
-		if (document.getElementById('swsl-passkey-proof').value === 'passkey') {
+		if (usePasskeyProof()) {
 			password.value = '';
 			const options = await request('/reauthentication/options', 'POST', {});
 			const result = await request('/reauthentication/verify', 'POST', await swslAssertion(options));
@@ -54,12 +62,12 @@
 		} catch {
 			status.textContent = swslPasskeys.error;
 			status.dataset.state = 'error';
-			if (!document.getElementById('swsl-passkey-password-fields').hidden) password.focus();
-			else document.getElementById('swsl-passkey-proof').focus();
+			if (!passwordFields.hidden) password.focus();
+			else proofMethod.focus();
 		} finally {
 			busy = false;
 			panel.removeAttribute('aria-busy');
-			panel.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+			panel.querySelectorAll('button').forEach((button) => { button.disabled = button === add && !canRegister; });
 		}
 	}
 	async function refresh() {
@@ -104,18 +112,21 @@
 			list.append(item);
 		}
 	}
-	if (!window.isSecureContext || !window.PublicKeyCredential) {
+	add.disabled = !canRegister;
+	nameField.disabled = !canRegister;
+	proofMethod.querySelector('option[value="passkey"]').disabled = !canUsePasskeyProof;
+	if (!canUsePasskeyProof) proofMethod.value = 'password';
+	passwordFields.hidden = usePasskeyProof();
+	if (!canRegister || !canUsePasskeyProof) {
 		status.textContent = swslPasskeys.unsupported;
-		document.getElementById('swsl-passkey-add').disabled = true;
-		return;
 	}
-	document.getElementById('swsl-passkey-proof').addEventListener('change', (event) => {
+	proofMethod.addEventListener('change', () => {
 		password.value = '';
-		document.getElementById('swsl-passkey-password-fields').hidden = event.target.value === 'passkey';
+		passwordFields.hidden = usePasskeyProof();
 	});
-	document.getElementById('swsl-passkey-add').addEventListener('click', () => run(async () => {
+	if (canRegister) add.addEventListener('click', () => run(async () => {
 		const grant = await proof();
-		const options = await request('/registration/options', 'POST', { grant, name: document.getElementById('swsl-passkey-name').value });
+		const options = await request('/registration/options', 'POST', { grant, name: nameField.value });
 		const publicKey = options.publicKey;
 		publicKey.challenge = decode(publicKey.challenge);
 		publicKey.user.id = decode(publicKey.user.id);

@@ -181,15 +181,85 @@ try {
   assert.equal(await page.locator('#swsl-passkey-list input').count(),2);
  }
  console.log('PASS: login with each passkey, cancellation, wrong username, replay rejection and secure cookies.');
- await page.locator('#swsl-passkey-proof').selectOption('password');
- await page.locator('#swsl-passkey-password').fill('swsl-disposable-test-password');
- await page.locator('#swsl-passkey-list li').first().getByRole('button',{name:'Revoke',exact:true}).click();
- await page.waitForFunction(()=>!document.getElementById('swsl-passkey-add').disabled);
+ const fallbackCases = [
+  { missing:'credentials', addDisabled:true, proofDisabled:true },
+  { missing:'isSecureContext', addDisabled:true, proofDisabled:true },
+  { missing:'create', addDisabled:true, proofDisabled:false },
+  { missing:'get', addDisabled:false, proofDisabled:true },
+  { missing:'PublicKeyCredential', addDisabled:true, proofDisabled:true },
+ ];
+ const fallbackFailures = [];
+ for (const {missing, addDisabled, proofDisabled} of fallbackCases) {
+  const fallback = await browser.newContext({storageState:await context.storageState(),ignoreHTTPSErrors:true});
+  try {
+   await fallback.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+   await fallback.addInitScript((feature) => {
+    if (feature === 'isSecureContext' || feature === 'PublicKeyCredential') {
+     Object.defineProperty(window,feature,{value:undefined});
+    } else if (feature === 'credentials') {
+     Object.defineProperty(navigator,feature,{value:undefined});
+    } else {
+     Object.defineProperty(navigator.credentials,feature,{value:undefined});
+    }
+   }, missing);
+   const profile = await fallback.newPage();
+   const profileErrors = [];
+   profile.on('pageerror', error => profileErrors.push(error.message));
+   await profile.goto(`${origin}/wp-admin/profile.php`);
+   const add = profile.locator('#swsl-passkey-add');
+   const proof = profile.locator('#swsl-passkey-proof');
+   const password = profile.locator('#swsl-passkey-password');
+   const rows = profile.locator('#swsl-passkey-list li.swsl-passkeys-item');
+   await rows.nth(1).waitFor({timeout:3000}).catch(() => {
+    assert.fail(`Missing ${missing}: the profile did not load both registered passkeys.`);
+   });
+   assert.equal(await add.isDisabled(),addDisabled);
+   assert.equal(await proof.locator('option[value="passkey"]').isDisabled(),proofDisabled);
+   if (!proofDisabled) {
+    await proof.selectOption('passkey');
+    assert.equal(await password.isVisible(),false);
+    await proof.selectOption('password');
+   }
+   assert.equal(await proof.inputValue(),'password');
+   assert.equal(await password.isVisible(),true);
+   if (missing === 'PublicKeyCredential') {
+    const first = rows.first();
+    const name = first.getByRole('textbox');
+    const status = profile.locator('#swsl-passkey-status');
+    await name.fill('Renamed without WebAuthn');
+    await password.fill('wrong disposable password');
+    await first.getByRole('button',{name:'Rename',exact:true}).click();
+    await status.locator('xpath=self::*[@data-state="error"]').waitFor();
+    assert.equal(await password.inputValue(),'');
+    assert.equal(await add.isDisabled(),true);
+    await password.fill('swsl-disposable-test-password');
+    await first.getByRole('button',{name:'Rename',exact:true}).click();
+    await status.locator('xpath=self::*[@data-state="success"]').waitFor();
+    await profile.reload();
+    await rows.nth(1).waitFor();
+    assert.equal(await name.inputValue(),'Renamed without WebAuthn');
+    await password.fill('swsl-disposable-test-password');
+    await first.getByRole('button',{name:'Revoke',exact:true}).click();
+    await status.locator('xpath=self::*[@data-state="success"]').waitFor();
+    assert.equal(await rows.count(),1);
+    assert.equal(await password.inputValue(),'');
+    assert.equal(await add.isDisabled(),true);
+   }
+   assert.deepEqual(profileErrors,[]);
+  } catch (error) {
+   fallbackFailures.push(error);
+  } finally {
+   await fallback.close();
+  }
+ }
+ if (fallbackFailures.length) throw new AggregateError(fallbackFailures,'Profile capability and password fallback checks failed.');
+ await navigate(`${origin}/wp-admin/profile.php`);
+ await page.locator('#swsl-passkey-list input').first().waitFor();
  assert.equal(await page.locator('#swsl-passkey-list input').count(),1);
  assert.equal(await page.locator('#swsl-passkey-list input').first().inputValue(),'Security key');
  assert.equal(await page.locator('#swsl-passkey-password').inputValue(),'');
  assert.deepEqual(errors,[]);
- console.log('PASS: two passkeys, rename, independent revocation, password clearing and no browser errors.');
+ console.log('PASS: capability checks, password-based rename and revocation without WebAuthn, and independent credentials.');
  const logout=await page.locator('#wp-admin-bar-logout a').getAttribute('href');
  await navigate(logout);
  await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:authenticator});
