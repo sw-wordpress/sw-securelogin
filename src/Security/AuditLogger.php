@@ -27,7 +27,7 @@ final class AuditLogger {
 	 * @throws InvalidArgumentException For unknown event categories.
 	 */
 	public function record( string $event ): void {
-		if ( ! in_array( $event, array( 'login_verified', 'login_failed', 'reauth_success', 'reauth_failed', 'counter_anomaly', 'rate_limited' ), true ) ) {
+		if ( ! in_array( $event, array( 'login_verified', 'login_failed', 'reauth_success', 'reauth_failed', 'counter_anomaly', 'rate_limited', 'session_rollback_failed' ), true ) ) {
 			throw new InvalidArgumentException( 'Unsupported authentication event.' );
 		}
 		$this->counters->allow( 'audit_' . $event, 0, PHP_INT_MAX, DAY_IN_SECONDS );

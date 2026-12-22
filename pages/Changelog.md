@@ -4,6 +4,8 @@
 
 ### Bugs
 
+- Passkey-Anmeldung bestätigt die gespeicherte Core-Sitzung vor dem REST-Erfolg, erfasst neue Tokens vor regulären Cookie-Hooks und unterscheidet fehlgeschlagene Rollbacks ohne Tokenprotokollierung. (#36)
+- Der Wechsel zum Passwort verwirft laufende Passkey-Versuche einschließlich Optionsabruf, Browser-Prompt und Verify-Antwort; verspätete Ergebnisse lösen weder Verify noch Weiterleitung aus. Bereits serverseitig angenommene Anmeldungen werden dadurch nicht zurückgenommen. (#37)
 - Passkey-Anmeldung prüft das Peerlimit vor dem gemeinsamen Sitebudget. (#31)
 - Umbenennen und Widerrufen verwenden die Credential-ID aus dem URL-Pfad. Die Profilverwaltung mit Passwort funktioniert auch ohne WebAuthn. (#32, #34)
 - Fehlgeschlagene Lesezugriffe brechen Passkey-Liste, Registrierung und Datenschutzexport ab. Fehlgeschlagene Datenschutzlöschungen bleiben für einen erneuten Versuch offen. (#33, #38)

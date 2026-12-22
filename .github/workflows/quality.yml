@@ -172,6 +172,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run test:coverage-tools
+      - run: npm run test:login-ui
       - run: npx playwright-core install --with-deps chromium
       - run: node tests/E2E/updates.mjs
       - run: npm run test:e2e
