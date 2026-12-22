@@ -24,6 +24,7 @@ use SW\Securelogin\Security\RateLimiter;
 use SW\Securelogin\Security\TransactionRepository;
 
 require_once dirname( __DIR__ ) . '/Support/AssertionFixture.php';
+require_once dirname( __DIR__ ) . '/Support/FailingSessionTokens.php';
 
 final class PasskeyLoginTest extends TestCase {
 	private AssertionFixture $fixture;
@@ -120,6 +121,103 @@ final class PasskeyLoginTest extends TestCase {
 		$this->assertSame( 2, $logins );
 		$this->assertInstanceOf( WP_Error::class, wp_authenticate( 'swsl-test-admin', 'wrong' ) );
 		$this->assertInstanceOf( WP_User::class, wp_authenticate( 'swsl-test-admin', 'swsl-disposable-test-password' ) );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState(false)]
+	public function testFailedSessionPersistenceCannotReturnRestSuccess(): void {
+		$manager = static fn() => FailingSessionTokens::class;
+		add_filter( 'session_token_manager', $manager );
+		FailingSessionTokens::$rejectCreate = true;
+		try {
+			$body = $this->fixture->body( $this->start() );
+			$this->assertSame( 400, $this->request( 'login/verify', $body )->get_status() );
+			$this->assertNoSession();
+			FailingSessionTokens::$rejectCreate = false;
+			$this->assertSame( 400, $this->request( 'login/verify', $body )->get_status(), 'Failure must still consume the assertion.' );
+			$this->assertSame( 200, $this->request( 'login/verify', $this->fixture->body( $this->start(), array(), 5, 2 ) )->get_status() );
+			$this->assertCount( 1, WP_Session_Tokens::get_instance( $this->userId )->get_all() );
+		} finally {
+			FailingSessionTokens::$rejectCreate = false;
+			remove_filter( 'session_token_manager', $manager );
+		}
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState(false)]
+	public function testEarlyCookieHookExceptionRollsBackOnlyTheNewSession(): void {
+		$existing = WP_Session_Tokens::get_instance( $this->userId )->create( time() + 600 );
+		$reject = static function(): void { throw new RuntimeException( 'Early cookie callback failed.' ); };
+		add_action( 'set_auth_cookie', $reject, -100 );
+		try {
+			$this->assertSame( 400, $this->request( 'login/verify', $this->fixture->body( $this->start() ) )->get_status() );
+			$this->assertSame( 0, get_current_user_id() );
+			$this->assertCount( 1, WP_Session_Tokens::get_instance( $this->userId )->get_all(), 'Do not leave the failed new session or remove existing sessions.' );
+			$this->assertTrue( WP_Session_Tokens::get_instance( $this->userId )->verify( $existing ) );
+		} finally {
+			remove_action( 'set_auth_cookie', $reject, -100 );
+		}
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState(false)]
+	public function testSessionRemovedByCurrentUserHookCannotReturnSuccess(): void {
+		$remove = function(): void {
+			if ( get_current_user_id() === $this->userId ) WP_Session_Tokens::get_instance( $this->userId )->destroy_all();
+		};
+		add_action( 'set_current_user', $remove );
+		try {
+			$this->assertSame( 400, $this->request( 'login/verify', $this->fixture->body( $this->start() ) )->get_status() );
+			$this->assertNoSession();
+		} finally {
+			remove_action( 'set_current_user', $remove );
+		}
+	}
+
+	public static function rollbackFailures(): array {
+		return array( 'discarded deletion' => array( false ), 'throwing deletion' => array( true ) );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState(false)]
+	#[DataProvider('rollbackFailures')]
+	public function testRollbackFailureIsAuditedWithoutLeakingSessionData( bool $throws ): void {
+		global $wpdb;
+		$manager = static fn() => FailingSessionTokens::class;
+		$token = '';
+		$capture = static function( $cookie, $expire, $expiration, $userId, $scheme, $issued ) use ( &$token ): void { $token = $issued; };
+		$cleared = 0;
+		$clear = static function() use ( &$cleared ): void { ++$cleared; };
+		$reject = static function(): void { throw new RuntimeException( 'Rejected after cookie hooks.' ); };
+		add_filter( 'swsl_passkey_auth_compatible', '__return_true' );
+		add_filter( 'session_token_manager', $manager );
+		add_action( 'set_auth_cookie', $capture, 10, 6 );
+		add_action( 'clear_auth_cookie', $clear );
+		add_action( 'wp_login', $reject );
+		FailingSessionTokens::$rejectDestroy = ! $throws;
+		FailingSessionTokens::$throwDestroy = $throws;
+		try {
+			$body = $this->fixture->body( $this->start() );
+			$response = $this->request( 'login/verify', $body );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'swsl_login_failed', $response->get_data()['code'] );
+			$this->assertNotSame( '', $token );
+			$this->assertStringNotContainsString( $token, json_encode( $response->get_data() ) );
+			$this->assertStringNotContainsString( hash( 'sha256', $token ), json_encode( $response->get_data() ) );
+			$bucket = hash( 'sha256', 'audit_session_rollback_failed:0:' . intdiv( time(), DAY_IN_SECONDS ) );
+			$this->assertSame( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT attempts FROM %i WHERE bucket = %s', $wpdb->prefix . 'swsl_limits', $bucket ) ), 'Rollback failure needs its own identifier-free diagnostic.' );
+			$this->assertGreaterThan( 0, $cleared, 'Clearing cookies must still be attempted after a session-manager exception.' );
+			$this->assertSame( 0, get_current_user_id() );
+			$this->assertCount( 1, WP_Session_Tokens::get_instance( $this->userId )->get_all(), 'Storage refused removal; do not claim a successful rollback.' );
+			$this->assertSame( 400, $this->request( 'login/verify', $body )->get_status() );
+		} finally {
+			FailingSessionTokens::$rejectDestroy = false;
+			FailingSessionTokens::$throwDestroy = false;
+			remove_action( 'wp_login', $reject );
+			remove_action( 'set_auth_cookie', $capture, 10 );
+			remove_action( 'clear_auth_cookie', $clear );
+			remove_filter( 'session_token_manager', $manager );
+		}
 	}
 
 	public function testOptionsDoNotDistinguishKnownMissingAndCredentiallessAccounts(): void {

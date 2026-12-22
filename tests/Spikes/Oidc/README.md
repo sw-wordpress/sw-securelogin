@@ -5,7 +5,8 @@ cURL/OpenSSL, Composer 2, Docker, OpenSSL CLI, Python 3 and network access for C
 Install the root development dependencies first (`composer install`) for PHPStan/WPCS.
 Dependencies are locked separately; scripts/plugins are disabled during installation.
 The isolated lock uses patched `symfony/http-client` 7.4.25,
-`spomky-labs/pki-framework` 1.6.4 and `web-token/jwt-library` 4.2.10.
+`spomky-labs/pki-framework` 1.6.4, `facile-it/php-jose-verifier` 1.0.2 and
+`web-token/jwt-library` 4.3.1.
 After dependency maintenance, run the locked audit and the complete probe; keep
 its security audit enabled and review any changed characterization result.
 The runner installs into a fresh temporary directory, uses synthetic credentials and
@@ -59,8 +60,14 @@ on seeded generated documents, tokens and JWKS plus 99 edge cases. Set
 vary a run, for example `SWSL_FUZZ_ITERATIONS=300000 composer test:oidc-spike`. Any
 disagreement, PHP diagnostic or unexpected exception fails the run.
 
-The runner reproduces unmodified upstream `Compose` failing on a virtual package,
-then builds with the corrected project adapter. The scoped consumer repeats its
+The runner tests the upstream diagnostic against six manifest fixtures, then observes
+the real `PackageFinder` on the locked candidate. A diagnostic-only active-path guard
+stops before recursive JWT cycle re-entry; only the two reviewed JWT cycle paths and
+the separate exact virtual-package lookup failure count as expected limitations.
+Changed/unknown failures remain fatal. This replaces raw `Compose`, which exhausts
+the PHP stack or memory on this lock; it does not skip the production adapter build.
+The adapter processes complete cyclic groups dependency-first and once per package.
+The scoped consumer repeats its
 signed-token/profile tests without a vendor fallback, with foreign symbols before/after
 and with real original libraries loaded first. Eager functions, conditional native
 stubs, optional AES-KW and licensing metadata/notices are also checked. Unknown autoload

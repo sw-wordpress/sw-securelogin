@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { BrowserCoverage } from '../coverage/javascript.mjs';
+import { checkLoginCancellation } from './login-cancellation.mjs';
 
 const wordpress = process.env.SWSL_TEST_WORDPRESS;
 const origin = process.env.SWSL_TEST_ORIGIN || 'https://localhost:8443';
@@ -153,6 +154,7 @@ try {
   ({authenticatorId:authenticator}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}}));
   await cdp.send('WebAuthn.addCredential',{authenticatorId:authenticator,credential:device});
   if (index===0) {
+   await checkLoginCancellation({page,context,cdp,authenticator,navigate,origin,loginPath,wordpress});
    // Simulate a user cancel: the password form remains usable and no session appears.
    await page.locator('#user_login').fill('swsl-test-admin');
    await page.evaluate(()=>{window.swslOriginalGet=navigator.credentials.get.bind(navigator.credentials);navigator.credentials.get=async()=>{throw new DOMException('Cancelled','NotAllowedError');};});

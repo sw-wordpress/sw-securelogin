@@ -103,7 +103,7 @@ foreach ([
 		->setMetadataProviderBuilder((new MetadataProviderBuilder())->setHttpClient($guarded)->setRequestFactory($factory)->setUriFactory($factory))
 		->setJwksProviderBuilder((new JwksProviderBuilder())->withHttpClient($guarded)->withRequestFactory($factory))
 		->build($metadata['issuer'] . '/.well-known/openid-configuration');
-	$client = (new ClientBuilder())->setIssuer($freshIssuer)->setHttpClient($guarded)->setClientMetadata($originalClient->getMetadata())->build();
+	$client = (new ClientBuilder())->setAuthMethodFactory(spikeAuthMethods())->setIssuer($freshIssuer)->setHttpClient($guarded)->setClientMetadata($originalClient->getMetadata())->build();
 	$http->token = $sign($claims);
 	$before = count($http->calls);
 	$observe('jwks-' . $name);

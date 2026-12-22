@@ -13,8 +13,8 @@ final class MozartGraph {
 	 * requirement are included, so ambiguous providers cannot silently escape scoping.
 	 *
 	 * @param list<array<string, mixed>> $records Composer installed package records.
-	 * @return array<string, list<string>> Dependency-first map, without platform packages.
-	 * @throws RuntimeException For malformed, unresolved or cyclic installed metadata.
+	 * @return array<string, list<string>> Component-dependency-first map, without platform packages.
+	 * @throws RuntimeException For malformed or unresolved installed metadata.
 	 */
 	public function resolve( array $records ): array {
 		$packages = array();
@@ -48,10 +48,16 @@ final class MozartGraph {
 			}
 			$graph[ $name ] = array_keys( $dependencies );
 		}
+		ksort( $graph, SORT_STRING );
+		foreach ( $graph as &$dependencies ) {
+			sort( $dependencies, SORT_STRING );
+		}
+		unset( $dependencies );
 		$sorted = array();
-		$visiting = array();
-		foreach ( array_keys( $graph ) as $name ) {
-			$this->visit( $name, $graph, $sorted, $visiting );
+		foreach ( $this->components( $graph ) as $component ) {
+			foreach ( $component as $name ) {
+				$sorted[ $name ] = $graph[ $name ];
+			}
 		}
 		return $sorted;
 	}
@@ -72,22 +78,50 @@ final class MozartGraph {
 		return array_keys( $values );
 	}
 
-	/** @param array<string, list<string>> $graph
-	 * @param array<string, list<string>> $sorted
-	 * @param array<string, bool> $visiting
+	/** Tarjan's SCC traversal emits dependencies before their consumers.
+	 *
+	 * A cycle has no package-level topological order: emit its members together,
+	 * lexically sorted, only after all dependencies outside that component.
+	 *
+	 * @param array<string, list<string>> $graph Canonically ordered graph.
+	 * @return list<list<string>> Dependency-first strongly connected components.
 	 */
-	private function visit( string $name, array $graph, array &$sorted, array &$visiting ): void {
-		if ( isset( $sorted[ $name ] ) ) {
-			return;
+	private function components( array $graph ): array {
+		$indices = array();
+		$lowlinks = array();
+		$stack = array();
+		$active = array();
+		$components = array();
+		$visit = function ( string $name ) use ( &$visit, $graph, &$indices, &$lowlinks, &$stack, &$active, &$components ): void {
+			$indices[ $name ] = count( $indices );
+			$lowlinks[ $name ] = $indices[ $name ];
+			$stack[] = $name;
+			$active[ $name ] = true;
+			foreach ( $graph[ $name ] as $dependency ) {
+				if ( ! isset( $indices[ $dependency ] ) ) {
+					$visit( $dependency );
+					$lowlinks[ $name ] = min( $lowlinks[ $name ], $lowlinks[ $dependency ] );
+				} elseif ( isset( $active[ $dependency ] ) ) {
+					$lowlinks[ $name ] = min( $lowlinks[ $name ], $indices[ $dependency ] );
+				}
+			}
+			if ( $lowlinks[ $name ] !== $indices[ $name ] ) {
+				return;
+			}
+			$component = array();
+			do {
+				$member = array_pop( $stack );
+				unset( $active[ $member ] );
+				$component[] = $member;
+			} while ( $member !== $name );
+			sort( $component, SORT_STRING );
+			$components[] = $component;
+		};
+		foreach ( array_keys( $graph ) as $name ) {
+			if ( ! isset( $indices[ $name ] ) ) {
+				$visit( $name );
+			}
 		}
-		if ( isset( $visiting[ $name ] ) ) {
-			throw new RuntimeException( 'Cyclic installed requirements need an explicit Mozart review.' );
-		}
-		$visiting[ $name ] = true;
-		foreach ( $graph[ $name ] as $dependency ) {
-			$this->visit( $dependency, $graph, $sorted, $visiting );
-		}
-		unset( $visiting[ $name ] );
-		$sorted[ $name ] = $graph[ $name ];
+		return $components;
 	}
 }

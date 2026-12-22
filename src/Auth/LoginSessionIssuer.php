@@ -56,7 +56,7 @@ final class LoginSessionIssuer {
 		foreach ( array( 'secure_signon_cookie', 'secure_auth_cookie', 'secure_logged_in_cookie' ) as $hook ) {
 			add_filter( $hook, $secure, PHP_INT_MAX );
 		}
-		add_action( 'set_auth_cookie', $capture, PHP_INT_MAX, 6 );
+		add_action( 'set_auth_cookie', $capture, PHP_INT_MIN, 6 );
 		add_filter( 'send_auth_cookies', $observe, PHP_INT_MAX );
 		add_filter( 'authenticate', $guard, PHP_INT_MAX );
 		try {
@@ -75,20 +75,52 @@ final class LoginSessionIssuer {
 				throw new RuntimeException( 'WordPress rejected passkey login.' );
 			}
 			wp_set_current_user( $user->ID );
+			if ( get_current_user_id() !== $user->ID || ! WP_Session_Tokens::get_instance( $user->ID )->verify( $token ) ) {
+				throw new RuntimeException( 'WordPress session changed during login hooks.' );
+			}
 		} catch ( Throwable ) {
 			if ( '' !== $token ) {
-				WP_Session_Tokens::get_instance( $user->ID )->destroy( $token );
-				wp_clear_auth_cookie();
-				wp_set_current_user( 0 );
+				$this->rollback( $user->ID, $token );
 			}
 			throw new RuntimeException( 'WordPress session issuance failed.' );
 		} finally {
 			foreach ( array( 'secure_signon_cookie', 'secure_auth_cookie', 'secure_logged_in_cookie' ) as $hook ) {
 				remove_filter( $hook, $secure, PHP_INT_MAX );
 			}
-			remove_action( 'set_auth_cookie', $capture, PHP_INT_MAX );
+			remove_action( 'set_auth_cookie', $capture, PHP_INT_MIN );
 			remove_filter( 'send_auth_cookies', $observe, PHP_INT_MAX );
 			remove_filter( 'authenticate', $guard, PHP_INT_MAX );
+		}
+	}
+
+	/** Attempt every cleanup step even when a session manager or hook throws.
+	 *
+	 * @param int    $user_id Verified account.
+	 * @param string $token Only the newly issued session; never other sessions.
+	 * @throws SessionRollbackException If cleanup fails or cannot be verified.
+	 */
+	private function rollback( int $user_id, string $token ): void {
+		$failed = false;
+		try {
+			$sessions = WP_Session_Tokens::get_instance( $user_id );
+			$sessions->destroy( $token );
+			$failed = $sessions->verify( $token );
+		} catch ( Throwable ) {
+			$failed = true;
+		}
+		try {
+			wp_clear_auth_cookie();
+		} catch ( Throwable ) {
+			$failed = true;
+		}
+		try {
+			wp_set_current_user( 0 );
+		} catch ( Throwable ) {
+			$failed = true;
+		}
+		if ( $failed ) {
+			// Do not chain third-party exceptions: their messages may contain tokens.
+			throw new SessionRollbackException( 'WordPress session rollback failed.' );
 		}
 	}
 

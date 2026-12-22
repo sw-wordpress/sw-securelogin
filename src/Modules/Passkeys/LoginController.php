@@ -15,6 +15,7 @@ use RuntimeException;
 use SW\Securelogin\Auth\AuthPolicy;
 use SW\Securelogin\Auth\LoginSessionIssuer;
 use SW\Securelogin\Auth\Reauthentication;
+use SW\Securelogin\Auth\SessionRollbackException;
 use SW\Securelogin\Security\AuditLogger;
 use SW\Securelogin\Security\BrowserBinding;
 use SW\Securelogin\Security\RateLimiter;
@@ -111,6 +112,9 @@ final class LoginController {
 			};
 			return new WP_REST_Response( $result, 200, array( 'Cache-Control' => 'no-store' ) );
 		} catch ( Throwable $exception ) {
+			if ( $exception instanceof SessionRollbackException ) {
+				$this->audit->record( 'session_rollback_failed' );
+			}
 			$this->audit->record( 'login' === $purpose ? 'login_failed' : 'reauth_failed' );
 			return $this->error( 400 );
 		}

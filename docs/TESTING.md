@@ -63,6 +63,9 @@ disabled, runs the real Mozart build, removes the original dependency tree, and 
 that an incompatible class from another plugin cannot affect our dependency or its
 caller. It also checks loader precedence and rejection of an unreviewed autoload
 form. The build itself checks the actual plugin entry point and core hook setup.
+`composer test -- --filter MozartGraphTest` also checks complete cycle-group ordering,
+self/virtual-provider cycles, all 512 three-package graphs and the exact isolated OIDC
+lock, including inventory/edge retention and input-order independence, without Docker.
 See [ADR 003](ADR-003-mozart.md) for current autoload restrictions and required review
 of other future cryptography libraries. The production build additionally verifies the
 real WebAuthn library with Chromium enrollment and signed-assertion fixtures, including
@@ -162,6 +165,34 @@ Repeat with real devices and target browsers; virtual Chromium tests do not esta
 Coverage gates: `composer coverage:merge && composer coverage:check` after PHP coverage;
 `npm run test:e2e` writes `coverage/js/lcov.info` and checks JavaScript. Each language
 must exceed 80%; see [SonarQube setup](SONARQUBE.md).
+
+## Login failure and cancellation regressions (#36/#37)
+
+`PasskeyLoginTest` runs signed assertions through real WordPress REST/Core sessions:
+failed session-manager writes cannot produce a positive response; an early cookie-hook
+exception removes only the new session; session deletion in a current-user hook is
+detected; discarded and throwing rollback deletions produce a neutral failure and
+the dedicated identifier-free diagnostic while still attempting cookie cleanup.
+The session-manager fake delegates ordinary operations to Core usermeta storage.
+The existing `testCoreErasurePreservesTheRequestForRetryOnWriteFailure` cases preserve
+#38 (already fixed by #45): Core AJAX failure/partial erasure stays pending and retry succeeds.
+
+`npm run test:login-ui` uses the actual browser scripts in an isolated deterministic
+VM, including transports that ignore AbortSignal: late options/body, assertion,
+verify/body and errors must not leak into a later attempt. It also checks native
+password submit, focus/busy recovery, single-flight and same-origin navigation.
+The Chromium/WordPress suite additionally switches during delayed options, a live
+virtual-authenticator prompt, and a verify that Core has already accepted. It checks
+no stale verify/navigation, real session counts, and native password recovery. The
+accepted-verify case deliberately proves that browser cancellation is **not** logout.
+Run all suites serially on their guarded disposable database, including sabotage
+checks; never restore old functions while a browser or another suite uses the tree.
+
+Manual device check: start each stage, switch to password, and confirm the password
+field retains focus and submission works. If verify already reached the server,
+log out explicitly before assuming that no session remains. Real authenticators,
+Firefox/Safari, arbitrary authentication plugins and cross-tab races are not
+established by the virtual Chromium tests. See [ADR 005](ADR-005-passkey-login.md).
 
 ## Dependency security
 
