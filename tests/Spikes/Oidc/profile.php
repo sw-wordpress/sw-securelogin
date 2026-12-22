@@ -23,7 +23,7 @@ $issuer = (new IssuerBuilder())
 	->setMetadataProviderBuilder((new MetadataProviderBuilder())->setHttpClient($guarded)->setRequestFactory($factory)->setUriFactory($factory))
 	->setJwksProviderBuilder((new JwksProviderBuilder())->withHttpClient($guarded)->withRequestFactory($factory))
 	->build($metadata['issuer'] . '/.well-known/openid-configuration');
-$client = (new ClientBuilder())->setIssuer($issuer)->setHttpClient($guarded)->setClientMetadata($client->getMetadata())->build();
+$client = (new ClientBuilder())->setAuthMethodFactory(spikeAuthMethods())->setIssuer($issuer)->setHttpClient($guarded)->setClientMetadata($client->getMetadata())->build();
 $strict = new StrictCodeFlow($guarded, $factory);
 $callback = ['code' => 'fixture-code', 'state' => 'fixture-state', 'iss' => $metadata['issuer']];
 $redirect = 'https://wp.example.invalid/callback';
@@ -107,7 +107,7 @@ foreach ([null, 'none', 'HS256'] as $algorithm) {
 	$clientData = $client->getMetadata()->toArray();
 	unset($clientData['id_token_signed_response_alg']);
 	if (null !== $algorithm) $clientData['id_token_signed_response_alg'] = $algorithm;
-	$wrongProfile = (new ClientBuilder())->setIssuer($issuer)->setHttpClient($http)->setClientMetadata(ClientMetadata::fromArray($clientData))->build();
+	$wrongProfile = (new ClientBuilder())->setAuthMethodFactory(spikeAuthMethods())->setIssuer($issuer)->setHttpClient($http)->setClientMetadata(ClientMetadata::fromArray($clientData))->build();
 	$reject(static fn() => $strict->exchange($wrongProfile, $callback, $session, $redirect), 'unapproved-algorithm-profile', true);
 }
 echo 'Configured-profile rejection checks: ' . $rejected . ". No WordPress session/link API is present.\n";

@@ -13,4 +13,4 @@
 
 ### Dependencies
 
-- Sicherheitsupdate der isolierten OIDC-Testabhängigkeiten; ausgelieferte Plugin-Abhängigkeiten unverändert.
+- Sicherheitsupdate der isolierten OIDC-Testabhängigkeiten: `facile-it/php-jose-verifier` 1.0.2 und dessen erforderliche JWT-Abhängigkeiten 4.3.1 einschließlich API-Anpassung der Testfixtures; ausgelieferte Plugin-Abhängigkeiten und Diagnose-Gates unverändert.

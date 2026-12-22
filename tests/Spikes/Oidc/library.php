@@ -27,6 +27,59 @@ function spikeEncode(string $bytes): string {
 	return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }
 
+/** Preserve the upstream 1.0.0 auth factory, migrating only the two JWT 4.3 class names. */
+function spikeAuthMethods(): Facile\OpenIDClient\AuthMethod\AuthMethodFactory {
+	// Same list/order as AlgorithmManagerBuilder 1.0.0; no change to the RS256 verifier profile.
+	$algorithms = (new Facile\OpenIDClient\AlgorithmManagerBuilder([
+		Jose\Unsecured\Signature\None::class,
+		Jose\Component\Signature\Algorithm\HS256::class,
+		Jose\Component\Signature\Algorithm\HS384::class,
+		Jose\Component\Signature\Algorithm\HS512::class,
+		Jose\Component\Signature\Algorithm\RS256::class,
+		Jose\Component\Signature\Algorithm\RS384::class,
+		Jose\Component\Signature\Algorithm\RS512::class,
+		Jose\Component\Signature\Algorithm\PS256::class,
+		Jose\Component\Signature\Algorithm\PS384::class,
+		Jose\Component\Signature\Algorithm\PS512::class,
+		Jose\Component\Signature\Algorithm\ES256::class,
+		Jose\Component\Signature\Algorithm\ES384::class,
+		Jose\Component\Signature\Algorithm\ES512::class,
+		Jose\Component\Signature\Algorithm\EdDSA::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A128GCMKW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A192GCMKW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A256GCMKW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A128KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A192KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\A256KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\Dir::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\ECDHES::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\ECDHESA128KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\ECDHESA192KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\ECDHESA256KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\PBES2HS256A128KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\PBES2HS384A192KW::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\PBES2HS512A256KW::class,
+		Jose\Rsa15\KeyEncryption\RSA15::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\RSAOAEP::class,
+		Jose\Component\Encryption\Algorithm\KeyEncryption\RSAOAEP256::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A128GCM::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A192GCM::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A256GCM::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A128CBCHS256::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A192CBCHS384::class,
+		Jose\Component\Encryption\Algorithm\ContentEncryption\A256CBCHS512::class,
+	]))->build();
+	return new Facile\OpenIDClient\AuthMethod\AuthMethodFactory([
+		new Facile\OpenIDClient\AuthMethod\ClientSecretBasic(),
+		new Facile\OpenIDClient\AuthMethod\ClientSecretJwt(),
+		new Facile\OpenIDClient\AuthMethod\ClientSecretPost(),
+		new Facile\OpenIDClient\AuthMethod\None(),
+		new Facile\OpenIDClient\AuthMethod\PrivateKeyJwt(new Jose\Component\Signature\JWSBuilder($algorithms)),
+		new Facile\OpenIDClient\AuthMethod\TLSClientAuth(),
+		new Facile\OpenIDClient\AuthMethod\SelfSignedTLSClientAuth(),
+	]);
+}
+
 // Sign fixtures with OpenSSL; validation is exclusively performed by the candidate.
 $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 spikeCheck(false !== $key, 'Fixture key generation failed.');
@@ -72,7 +125,7 @@ $issuer = (new IssuerBuilder())
 	->setMetadataProviderBuilder((new MetadataProviderBuilder())->setHttpClient($http)->setRequestFactory($factory)->setUriFactory($factory))
 	->setJwksProviderBuilder((new JwksProviderBuilder())->withHttpClient($http)->withRequestFactory($factory))
 	->build($metadata['issuer'] . '/.well-known/openid-configuration');
-$client = (new ClientBuilder())->setIssuer($issuer)->setHttpClient($http)->setClientMetadata(ClientMetadata::fromArray([
+$client = (new ClientBuilder())->setAuthMethodFactory(spikeAuthMethods())->setIssuer($issuer)->setHttpClient($http)->setClientMetadata(ClientMetadata::fromArray([
 	'client_id' => 'fixture-client', 'client_secret' => 'fixture-secret', 'redirect_uris' => ['https://wp.example.invalid/callback'],
 	'token_endpoint_auth_method' => 'client_secret_basic', 'id_token_signed_response_alg' => 'RS256', 'response_types' => ['code'],
 ]))->build();
