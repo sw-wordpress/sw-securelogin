@@ -80,8 +80,13 @@ dependency manifests:
 
 - `MozartGraph` scopes Composer's complete resolved inventory. Direct, `provide` and
   `replace` edges include every installed provider, without another version solver.
-  Missing requirements, duplicate/unsafe names and cycles fail before mutation.
-  A flat dependency-first inventory avoids recursive upstream package loading.
+  Missing requirements and duplicate/unsafe names fail before mutation. Strongly
+  connected components keep valid Composer cycles together, after all their external
+  dependencies; members, graph roots and edges are lexically ordered independently
+  of installed-record order. Every installed package is processed exactly once in a
+  flat inventory, without recursive upstream package loading or removing graph edges.
+  This covers the JWT 4.3.1 library/RSA15/unsecured cycle in the updated isolated lock;
+  eager-file order still comes from Composer, not from component member order.
 - Composer's generated eager-file list supplies loading order. A source-to-target map
   follows Mover's first-target rule, including function files already covered by PSR
   paths that upstream omitted from its eager list.

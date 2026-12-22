@@ -52,7 +52,7 @@ foreach ( $swsl_installed['packages'] as $swsl_package ) {
 }
 
 // Use Mozart's public pipeline with Composer's resolved installed graph. Upstream
-// PackageFinder only looks for vendor/<requirement>, so cannot load virtual packages.
+// PackageFinder cannot resolve virtual packages or terminate on cyclic requirements.
 // No dependency manifest, constraint or upstream source file is rewritten here.
 $swsl_factory = new PackageFactory();
 $swsl_root_package = $swsl_factory->createPackage( $swsl_project . '/composer.json' );
@@ -63,9 +63,10 @@ if ( ! $swsl_mozart->isValidMozartConfig() || ! empty( $swsl_config['extra']['mo
 }
 $swsl_mozart->setWorkingDir( $swsl_project );
 $swsl_packages = array();
-// Flat, dependency-first inventory: every installed package is processed exactly
-// once. The final AST pass handles all cross-package references, including optional
-// ones; no recursive ParentReplacer traversal or invented Composer metadata is needed.
+// Flat SCC-dependency-first inventory: cyclic groups are contiguous and lexical;
+// every installed package is processed exactly once. The final AST pass handles all
+// cross-package references, including optional ones; no recursive ParentReplacer
+// traversal or invented Composer metadata is needed.
 foreach ( array_keys( $swsl_graph ) as $swsl_name ) {
 	$swsl_package = $swsl_factory->createPackage( $swsl_project . '/vendor/' . $swsl_name . '/composer.json' );
 	$swsl_packages[ $swsl_name ] = $swsl_package;

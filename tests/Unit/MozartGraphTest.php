@@ -43,13 +43,122 @@ final class MozartGraphTest extends TestCase {
 		(new MozartGraph())->resolve([['name' => 'test/consumer', 'require' => ['test/missing' => '*']]]);
 	}
 
-	public function testCyclesFailBeforeRecursiveMozartOperations(): void {
-		$this->expectException(RuntimeException::class);
-		$this->expectExceptionMessage('Cyclic installed requirements');
-		(new MozartGraph())->resolve([
-			['name' => 'test/a', 'require' => ['test/b' => '*']],
+	public function testCycleIsOneContiguousGroupAfterAllItsOutgoingDependencies(): void {
+		$graph = (new MozartGraph())->resolve([
+			['name' => 'test/consumer', 'require' => ['test/a' => '*']],
+			['name' => 'test/a', 'require' => ['test/b' => '*', 'test/z-outside' => '*']],
 			['name' => 'test/b', 'require' => ['test/a' => '*']],
+			['name' => 'test/z-outside'],
 		]);
+		$this->assertSame(['test/z-outside', 'test/a', 'test/b', 'test/consumer'], array_keys($graph));
+		$this->assertSame(['test/b', 'test/z-outside'], $graph['test/a']);
+		$this->assertSame(['test/a'], $graph['test/b']);
+	}
+
+	public function testSelfRequirementsAndVirtualProviderCyclesRetainEveryEdge(): void {
+		$records = [
+			['name' => 'test/a', 'require' => ['test/a' => '*', 'virtual/b' => '*']],
+			['name' => 'test/b', 'provide' => ['virtual/b' => '*'], 'require' => ['test/a' => '*']],
+			['name' => 'test/c', 'provide' => ['virtual/b' => '*']],
+			['name' => 'test/no-deps'],
+		];
+		$expected = [
+			'test/c' => [],
+			'test/a' => ['test/a', 'test/b', 'test/c'],
+			'test/b' => ['test/a'],
+			'test/no-deps' => [],
+		];
+		$this->assertSame($expected, (new MozartGraph())->resolve($records));
+		$this->assertSame($expected, (new MozartGraph())->resolve(array_reverse($records)));
+	}
+
+	public function testAllThreePackageGraphsPreserveEdgesAndComponentOrder(): void {
+		$names = ['test/a', 'test/b', 'test/c'];
+		for ($mask = 0; $mask < 512; ++$mask) {
+			$records = [];
+			$edges = [];
+			foreach ($names as $from => $name) {
+				$requirements = [];
+				foreach ($names as $to => $dependency) {
+					if ($mask & (1 << ($from * 3 + $to))) {
+						$requirements[$dependency] = '*';
+					}
+				}
+				$records[] = ['name' => $name, 'require' => $requirements];
+				$edges[$name] = array_keys($requirements);
+			}
+			$graph = (new MozartGraph())->resolve($records);
+			$actualEdges = $graph;
+			ksort($actualEdges, SORT_STRING);
+			$this->assertSame($edges, $actualEdges, 'Every package and edge is retained.');
+			$this->assertGraphComponentOrder($graph);
+			foreach ($records as &$record) {
+				$record['require'] = array_reverse($record['require'], true);
+			}
+			unset($record);
+			$this->assertSame($graph, (new MozartGraph())->resolve(array_reverse($records)));
+		}
+	}
+
+	public function testLockedOidcInventoryIsCompleteAndDeterministicAcrossInputOrders(): void {
+		$lock = json_decode(file_get_contents(dirname(__DIR__) . '/Spikes/Oidc/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+		$records = $lock['packages'];
+		$graph = (new MozartGraph())->resolve($records);
+		$names = array_column($records, 'name');
+		sort($names, SORT_STRING);
+		$actual = array_keys($graph);
+		sort($actual, SORT_STRING);
+		$this->assertSame($names, $actual, 'Every locked package must be processed exactly once.');
+		$this->assertContains('web-token/jwt-rsa15', $graph['web-token/jwt-library']);
+		$this->assertContains('web-token/jwt-unsecured', $graph['web-token/jwt-library']);
+		$this->assertContains('web-token/jwt-library', $graph['web-token/jwt-rsa15']);
+		$this->assertContains('web-token/jwt-library', $graph['web-token/jwt-unsecured']);
+		$this->assertGraphComponentOrder($graph);
+		foreach ([array_reverse($records), array_merge(array_slice($records, 7), array_slice($records, 0, 7))] as $permutation) {
+			foreach ($permutation as &$record) {
+				foreach (['require', 'provide', 'replace'] as $field) {
+					if (isset($record[$field])) {
+						$record[$field] = array_reverse($record[$field], true);
+					}
+				}
+			}
+			unset($record);
+			$this->assertSame($graph, (new MozartGraph())->resolve($permutation));
+		}
+	}
+
+	/** Independent transitive-closure oracle: no shared SCC traversal implementation. */
+	private function assertGraphComponentOrder(array $graph): void {
+		$reachable = [];
+		foreach ($graph as $name => $dependencies) {
+			$reachable[$name] = array_fill_keys(array_merge([$name], $dependencies), true);
+		}
+		foreach (array_keys($graph) as $via) {
+			foreach (array_keys($graph) as $from) {
+				if (isset($reachable[$from][$via])) {
+					$reachable[$from] += $reachable[$via];
+				}
+			}
+		}
+		$positions = array_flip(array_keys($graph));
+		foreach ($graph as $name => $dependencies) {
+			$component = [];
+			foreach (array_keys($graph) as $candidate) {
+				if (isset($reachable[$name][$candidate], $reachable[$candidate][$name])) {
+					$component[] = $candidate;
+				}
+			}
+			$expected = $component;
+			sort($expected, SORT_STRING);
+			$this->assertSame($expected, $component, 'Component members use lexical order.');
+			$start = $positions[$component[0]];
+			$this->assertSame($component, array_slice(array_keys($graph), $start, count($component)), 'A cyclic component must be contiguous.');
+			foreach ($dependencies as $dependency) {
+				if (!in_array($dependency, $component, true)) {
+					$this->assertLessThan($start, $positions[$dependency], 'External dependencies precede the entire component.');
+				}
+			}
+		}
 	}
 
 	public function testMalformedAndDuplicateNamesFail(): void {

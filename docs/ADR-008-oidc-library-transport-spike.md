@@ -105,8 +105,18 @@ and with real original libraries loaded first. Eager functions, polyfill stubs,
 dynamic algorithm loading and optional AES-KW are exercised. Exact autoload approvals,
 implementation boundaries and regression evidence are in
 [ADR 003](ADR-003-mozart.md#virtual-packages-and-oidc-scoping-2026-11-10).
-The baseline `mozart.php` still reproduces unmodified `Compose` failing on
-`psr/http-client-implementation`; the corrected project adapter succeeds. Unknown
+The updated isolated lock adds valid cycles between `web-token/jwt-library` 4.3.1
+and its RSA15/unsecured packages. Raw upstream `Compose` recurses until PHP exhausts
+its stack or memory, before reaching the virtual-package limitation. `mozart.php`
+now exercises the same real `PackageFinder`, stopping at active-package re-entry:
+only the two exact reviewed JWT cycle paths and the separate exact
+`psr/http-client-implementation` lookup failure are expected. Six real-upstream
+fixture cases check that contract; unknown cycles, unresolved packages and changed
+upstream behavior fail rather than being accepted as known limitations.
+The production adapter orders complete strongly connected groups without recursive
+package discovery. The Docker adapter build and all three existing scoped/collision
+modes remain required; the bounded diagnostic is not artifact evidence. The updated
+lock still requires those hosted checks where Docker is unavailable locally. Unknown
 autoload forms remain rejected. The remaining OIDC protocol/runtime work is not approved.
 
 ## Direct cURL capability evidence

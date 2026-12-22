@@ -63,6 +63,9 @@ disabled, runs the real Mozart build, removes the original dependency tree, and 
 that an incompatible class from another plugin cannot affect our dependency or its
 caller. It also checks loader precedence and rejection of an unreviewed autoload
 form. The build itself checks the actual plugin entry point and core hook setup.
+`composer test -- --filter MozartGraphTest` also checks complete cycle-group ordering,
+self/virtual-provider cycles, all 512 three-package graphs and the exact isolated OIDC
+lock, including inventory/edge retention and input-order independence, without Docker.
 See [ADR 003](ADR-003-mozart.md) for current autoload restrictions and required review
 of other future cryptography libraries. The production build additionally verifies the
 real WebAuthn library with Chromium enrollment and signed-assertion fixtures, including

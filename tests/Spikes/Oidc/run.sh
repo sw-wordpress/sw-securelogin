@@ -35,8 +35,12 @@ cp "$SWSL_ROOT/bin/mozart-compose.php" "$SWSL_ROOT/bin/mozart-graph.php" "$SWSL_
 cp "$SWSL_PROBE/library.php" "$SWSL_PROBE/profile.php" "$SWSL_PROBE/StrictCodeFlow.php" "$SWSL_PROBE/StrictVerifierBuilder.php" "$SWSL_PROBE/StrictResponseGuard.php" "$SWSL_PROBE/AmbiguousResponse.php" "$SWSL_STAGE/src/"
 cp "$SWSL_PROBE/adversarial.php" "$SWSL_STAGE/src/"
 
-# Diagnose upstream behavior separately, without changing the guarded production adapter.
+# Diagnose the real upstream finder, bounded before cyclic re-entry, separately
+# from the unchanged scoping/collision gates. Its contract also fails on new behavior.
 cp "$SWSL_PROBE/mozart.php" "$SWSL_STAGE/bin/oidc-mozart-probe.php"
+cp "$SWSL_ROOT/tests/Build/mozart-probe-test.php" "$SWSL_STAGE/bin/oidc-mozart-probe-test.php"
+docker run --rm --user "$(id -u):$(id -g)" -v "$SWSL_STAGE:/project" \
+  coenjacobs/mozart:1.2.3 php /project/bin/oidc-mozart-probe-test.php /project/bin/oidc-mozart-probe.php
 docker run --rm --user "$(id -u):$(id -g)" -v "$SWSL_STAGE:/project" \
   coenjacobs/mozart:1.2.3 php -d memory_limit=1G /project/bin/oidc-mozart-probe.php
 cp -R "$SWSL_STAGE/vendor" "$SWSL_STAGE/original-vendor"
